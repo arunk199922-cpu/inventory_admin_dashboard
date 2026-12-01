@@ -22,6 +22,7 @@ import CounterInventory from "./pages/CounterInventory";
 import OrderRequests from "./pages/OrderRequests";
 import DispatchStock from "./pages/DispatchStock";
 import Dashboard from "./pages/Dashboard";
+import CounterSessionHistory from "./pages/CounterSessionHistory";
 
 // --------------------------------------
 // SIDEBAR STYLES
@@ -204,6 +205,12 @@ function AdminLayout() {
             </SidebarLink>
           </SidebarSection>
 
+          <SidebarSection title="SESSION MANAGEMENT">
+            <SidebarLink to="/dashboard/counter-session-history">
+              Counter Session History
+            </SidebarLink>
+          </SidebarSection>
+
           {/* LOGOUT BUTTON */}
 
           <button
@@ -282,6 +289,11 @@ function AdminLayout() {
           <Route
             path="dispatch-stock"
             element={<DispatchStock />}
+          />
+
+          <Route
+            path="counter-session-history"
+            element={<CounterSessionHistory />}
           />
 
           {/* INVALID ROUTE */}

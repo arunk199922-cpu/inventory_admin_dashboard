@@ -6,7 +6,7 @@ import { getCounters } from "../services/counterService";
 
 import {
   getSalesUsers,
-  assignUserLocation,
+  assignUserLocations,
   removeUserAssignment,
 } from "../services/userService";
 
@@ -15,11 +15,10 @@ import "../styles/Users.css";
 export default function Users() {
   const [users, setUsers] = useState([]);
   const [floors, setFloors] = useState([]);
-  const [counters, setCounters] = useState([]);
+  const [countersByFloor, setCountersByFloor] = useState({});
 
   const [selectedUser, setSelectedUser] = useState(null);
-  const [floorId, setFloorId] = useState("");
-  const [counterId, setCounterId] = useState("");
+  const [selectedLocations, setSelectedLocations] = useState({});
 
   const [search, setSearch] = useState("");
 
@@ -27,7 +26,6 @@ export default function Users() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Load users and floors
   const loadData = async () => {
     try {
       setLoading(true);
@@ -38,8 +36,28 @@ export default function Users() {
         getFloors(),
       ]);
 
+      const activeFloors = floorData.filter(
+        (floor) => floor.isActive === true
+      );
+
       setUsers(userData);
-      setFloors(floorData.filter((floor) => floor.isActive));
+      setFloors(activeFloors);
+
+      // Load counters for every active floor
+      const counterResults = await Promise.all(
+        activeFloors.map(async (floor) => {
+          const data = await getCounters(floor.id);
+
+          return [
+            floor.id,
+            data.filter((counter) => counter.isActive === true),
+          ];
+        })
+      );
+
+      setCountersByFloor(
+        Object.fromEntries(counterResults)
+      );
     } catch (err) {
       console.error("User management loading error:", err);
       setError(err.message || "Failed to load data.");
@@ -52,86 +70,106 @@ export default function Users() {
     loadData();
   }, []);
 
-  // Load counters whenever floor changes
-  useEffect(() => {
-    const loadFloorCounters = async () => {
-      if (!floorId) {
-        setCounters([]);
-        setCounterId("");
-        return;
-      }
-
-      try {
-        const data = await getCounters(floorId);
-        const activeCounters = data.filter(
-          (counter) => counter.isActive
-        );
-
-        setCounters(activeCounters);
-        setCounterId("");
-      } catch (err) {
-        console.error("Counter loading error:", err);
-        setError(err.message || "Failed to load counters.");
-      }
-    };
-
-    loadFloorCounters();
-  }, [floorId]);
-
-  // Search users
   const filteredUsers = useMemo(() => {
     const value = search.trim().toLowerCase();
 
     if (!value) return users;
 
     return users.filter((user) =>
-      [user.name, user.email, user.phone]
-        .some((field) =>
-          String(field || "").toLowerCase().includes(value)
-        )
+      [user.name, user.email, user.phone].some((field) =>
+        String(field || "").toLowerCase().includes(value)
+      )
     );
   }, [users, search]);
 
-  // Open assignment form
-  const handleAssignClick = async (user) => {
+  const getUserAssignments = (user) => {
+    // New assignment structure
+    if (Array.isArray(user.assignedLocations)) {
+      return user.assignedLocations;
+    }
+
+    // Support old users until they are migrated
+    if (user.floorId && user.counterId) {
+      return [
+        {
+          floorId: user.floorId,
+          floorName: user.floorName || "",
+          counterIds: [user.counterId],
+          counters: [
+            {
+              id: user.counterId,
+              name: user.counterName || "",
+            },
+          ],
+        },
+      ];
+    }
+
+    return [];
+  };
+
+  const handleAssignClick = (user) => {
     setSelectedUser(user);
-    setFloorId(user.floorId || "");
-    setCounterId(user.counterId || "");
     setError("");
     setSuccess("");
 
-    // Load the current floor's counters when editing
-    if (user.floorId) {
-      try {
-        const data = await getCounters(user.floorId);
-        setCounters(data.filter((counter) => counter.isActive));
-      } catch (err) {
-        setError(err.message || "Failed to load counters.");
-      }
-    } else {
-      setCounters([]);
-    }
+    const existingAssignments = getUserAssignments(user);
+
+    const selection = {};
+
+    existingAssignments.forEach((assignment) => {
+      selection[assignment.floorId] = [
+        ...(assignment.counterIds || []),
+      ];
+    });
+
+    setSelectedLocations(selection);
   };
 
-  // Save assignment
+  const toggleFloorCounter = (floorId, counterId) => {
+    setSelectedLocations((previous) => {
+      const current = previous[floorId] || [];
+
+      const updated = current.includes(counterId)
+        ? current.filter((id) => id !== counterId)
+        : [...current, counterId];
+
+      return {
+        ...previous,
+        [floorId]: updated,
+      };
+    });
+  };
+
   const handleAssign = async (e) => {
     e.preventDefault();
 
     setError("");
     setSuccess("");
 
-    if (!selectedUser || !floorId || !counterId) {
-      setError("Please select a floor and counter.");
+    if (!selectedUser) {
+      setError("Please select a sales user.");
+      return;
+    }
+
+    const assignments = Object.entries(selectedLocations)
+      .filter(([, counterIds]) => counterIds.length > 0)
+      .map(([floorId, counterIds]) => ({
+        floorId,
+        counterIds,
+      }));
+
+    if (assignments.length === 0) {
+      setError("Please select at least one floor and counter.");
       return;
     }
 
     try {
       setLoading(true);
 
-      await assignUserLocation(
+      await assignUserLocations(
         selectedUser.id,
-        floorId,
-        counterId
+        assignments
       );
 
       setSuccess(
@@ -139,8 +177,7 @@ export default function Users() {
       );
 
       setSelectedUser(null);
-      setFloorId("");
-      setCounterId("");
+      setSelectedLocations({});
 
       await loadData();
     } catch (err) {
@@ -151,10 +188,9 @@ export default function Users() {
     }
   };
 
-  // Remove assignment
   const handleRemoveAssignment = async (user) => {
     const confirmed = window.confirm(
-      `Remove the floor and counter assignment for ${user.name || "this user"}?`
+      `Remove all floor and counter assignments for ${user.name || "this user"}?`
     );
 
     if (!confirmed) return;
@@ -166,10 +202,11 @@ export default function Users() {
 
       await removeUserAssignment(user.id);
 
-      setSuccess("User assignment removed successfully.");
+      setSuccess("User assignments removed successfully.");
 
       if (selectedUser?.id === user.id) {
         setSelectedUser(null);
+        setSelectedLocations({});
       }
 
       await loadData();
@@ -183,19 +220,51 @@ export default function Users() {
 
   const closeForm = () => {
     setSelectedUser(null);
-    setFloorId("");
-    setCounterId("");
+    setSelectedLocations({});
     setError("");
+  };
+
+  const hasAssignments = (user) =>
+    getUserAssignments(user).some(
+      (assignment) => (assignment.counterIds || []).length > 0
+    );
+
+  const formatAssignments = (user) => {
+    const assignments = getUserAssignments(user);
+
+    if (!assignments.length) {
+      return (
+        <span className="not-assigned">Not Assigned</span>
+      );
+    }
+
+    return assignments.map((assignment) => (
+      <div
+        key={assignment.floorId}
+        style={{ marginBottom: "8px" }}
+      >
+        <strong>{assignment.floorName || assignment.floorId}</strong>
+
+        <div style={{ marginTop: "4px" }}>
+          {(assignment.counters || []).length > 0
+            ? assignment.counters
+                .map((counter) => counter.name || counter.id)
+                .join(", ")
+            : (assignment.counterIds || []).join(", ")}
+        </div>
+      </div>
+    ));
   };
 
   return (
     <div className="users-page">
-
-      {/* Header */}
       <div className="users-header">
         <div>
           <h1>User Management</h1>
-          <p>Manage sales employees and assign their counters.</p>
+          <p>
+            Manage sales employees and assign multiple floors
+            and counters.
+          </p>
         </div>
 
         <div className="users-total">
@@ -203,29 +272,29 @@ export default function Users() {
         </div>
       </div>
 
-      {/* Messages */}
       {error && (
-        <div className="user-message error">
-          {error}
-        </div>
+        <div className="user-message error">{error}</div>
       )}
 
       {success && (
-        <div className="user-message success">
-          {success}
-        </div>
+        <div className="user-message success">{success}</div>
       )}
 
-      {/* Assignment Form */}
       {selectedUser && (
         <div className="user-assignment-card">
-
           <div className="assignment-heading">
             <div>
-              <h2>Assign Floor and Counter</h2>
+              <h2>Assign Floors and Counters</h2>
               <p>
-                Employee: <strong>{selectedUser.name || selectedUser.email}</strong>
+                Employee:{" "}
+                <strong>
+                  {selectedUser.name || selectedUser.email}
+                </strong>
               </p>
+              <small>
+                Select multiple floors and counters for this
+                salesperson.
+              </small>
             </div>
 
             <button
@@ -238,58 +307,97 @@ export default function Users() {
           </div>
 
           <form onSubmit={handleAssign}>
+            {floors.length === 0 ? (
+              <p>No active floors available.</p>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(240px, 1fr))",
+                  gap: "16px",
+                }}
+              >
+                {floors.map((floor) => {
+                  const floorCounters =
+                    countersByFloor[floor.id] || [];
 
-            <div className="assignment-grid">
+                  const selectedCounterIds =
+                    selectedLocations[floor.id] || [];
 
-              <div className="form-group">
-                <label>Select Floor</label>
+                  return (
+                    <div
+                      key={floor.id}
+                      style={{
+                        border: "1px solid #ddd",
+                        borderRadius: "8px",
+                        padding: "14px",
+                      }}
+                    >
+                      <h3>{floor.floorName}</h3>
 
-                <select
-                  value={floorId}
-                  onChange={(e) => setFloorId(e.target.value)}
-                  required
-                >
-                  <option value="">Select Floor</option>
+                      {floorCounters.length === 0 ? (
+                        <small>
+                          No active counters available.
+                        </small>
+                      ) : (
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "10px",
+                          }}
+                        >
+                          {floorCounters.map((counter) => (
+                            <label
+                              key={counter.id}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selectedCounterIds.includes(
+                                  counter.id
+                                )}
+                                onChange={() =>
+                                  toggleFloorCounter(
+                                    floor.id,
+                                    counter.id
+                                  )
+                                }
+                              />
 
-                  {floors.map((floor) => (
-                    <option key={floor.id} value={floor.id}>
-                      {floor.floorName}
-                    </option>
-                  ))}
-                </select>
+                              {counter.counterName}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+
+                      <small>
+                        {selectedCounterIds.length} counter(s)
+                        selected
+                      </small>
+                    </div>
+                  );
+                })}
               </div>
-
-              <div className="form-group">
-                <label>Select Counter</label>
-
-                <select
-                  value={counterId}
-                  onChange={(e) => setCounterId(e.target.value)}
-                  disabled={!floorId || counters.length === 0}
-                  required
-                >
-                  <option value="">Select Counter</option>
-
-                  {counters.map((counter) => (
-                    <option key={counter.id} value={counter.id}>
-                      {counter.counterName}
-                    </option>
-                  ))}
-                </select>
-
-                {floorId && counters.length === 0 && (
-                  <small>No active counters available under this floor.</small>
-                )}
-              </div>
-
-            </div>
+            )}
 
             <div className="assignment-actions">
               <button
                 type="submit"
-                disabled={loading || !floorId || !counterId}
+                disabled={
+                  loading ||
+                  !Object.values(selectedLocations).some(
+                    (ids) => ids.length > 0
+                  )
+                }
               >
-                {loading ? "Saving..." : "Save Assignment"}
+                {loading ? "Saving..." : "Save Assignments"}
               </button>
 
               <button
@@ -300,14 +408,11 @@ export default function Users() {
                 Cancel
               </button>
             </div>
-
           </form>
         </div>
       )}
 
-      {/* User List */}
       <div className="users-table-card">
-
         <div className="users-list-heading">
           <h2>Sales Employees</h2>
 
@@ -324,7 +429,6 @@ export default function Users() {
         ) : filteredUsers.length === 0 ? (
           <p>No sales users found.</p>
         ) : (
-
           <div className="table-responsive">
             <table>
               <thead>
@@ -332,8 +436,7 @@ export default function Users() {
                   <th>Employee</th>
                   <th>Email</th>
                   <th>Phone</th>
-                  <th>Assigned Floor</th>
-                  <th>Assigned Counter</th>
+                  <th>Assigned Floors and Counters</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -341,48 +444,33 @@ export default function Users() {
               <tbody>
                 {filteredUsers.map((user) => (
                   <tr key={user.id}>
-
                     <td>{user.name || "-"}</td>
-
                     <td>{user.email || "-"}</td>
-
                     <td>{user.phone || "-"}</td>
 
-                    <td>
-                      {user.floorName || (
-                        <span className="not-assigned">
-                          Not Assigned
-                        </span>
-                      )}
-                    </td>
-
-                    <td>
-                      {user.counterName || (
-                        <span className="not-assigned">
-                          Not Assigned
-                        </span>
-                      )}
-                    </td>
+                    <td>{formatAssignments(user)}</td>
 
                     <td className="user-actions">
-
                       <button
                         type="button"
                         onClick={() => handleAssignClick(user)}
                       >
-                        {user.floorId ? "Change Assignment" : "Assign"}
+                        {hasAssignments(user)
+                          ? "Edit Assignments"
+                          : "Assign"}
                       </button>
 
-                      {user.floorId && (
+                      {hasAssignments(user) && (
                         <button
                           type="button"
                           className="remove-btn"
-                          onClick={() => handleRemoveAssignment(user)}
+                          onClick={() =>
+                            handleRemoveAssignment(user)
+                          }
                         >
                           Remove
                         </button>
                       )}
-
                     </td>
                   </tr>
                 ))}
@@ -390,7 +478,6 @@ export default function Users() {
             </table>
           </div>
         )}
-
       </div>
     </div>
   );
