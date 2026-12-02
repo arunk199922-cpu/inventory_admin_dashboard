@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   BrowserRouter,
   NavLink,
@@ -8,10 +8,10 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { useState } from "react";
-import { signOut } from "firebase/auth";
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
 
-import { auth } from "./firebase";
+import { auth, db } from "./firebase";
 import Login from "./pages/Login";
 import Counters from "./pages/Counters";
 import Products from "./pages/Products";
@@ -313,19 +313,85 @@ function AdminLayout() {
 // --------------------------------------
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState(false);
+
+  useEffect(() => {
+    let authCheck = 0;
+    const unsubscribe = onAuthStateChanged(auth, async (authenticatedUser) => {
+      const currentCheck = ++authCheck;
+      setAuthReady(false);
+      setAuthError(false);
+
+      if (!authenticatedUser) {
+        setUser(null);
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        const userSnapshot = await getDoc(doc(db, "users", authenticatedUser.uid));
+        if (currentCheck === authCheck) {
+          setUser(
+            userSnapshot.exists() && userSnapshot.data().role === "superAdmin"
+              ? authenticatedUser
+              : null,
+          );
+        }
+      } catch (error) {
+        console.error("Failed to verify user access:", error);
+        if (currentCheck === authCheck) {
+          setUser(null);
+          setAuthError(true);
+        }
+      } finally {
+        if (currentCheck === authCheck) {
+          setAuthReady(true);
+        }
+      }
+    });
+
+    return () => {
+      authCheck += 1;
+      unsubscribe();
+    };
+  }, []);
+
+  if (!authReady) {
+    return <div role="status">Loading...</div>;
+  }
+
+  if (authError) {
+    return (
+      <div role="alert">
+        Unable to verify your account. Please refresh the page and try again.
+      </div>
+    );
+  }
+
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<Login />} />
+        <Route
+          path="/login"
+          element={
+            user ? <Navigate to="/dashboard" replace /> : <Login />
+          }
+        />
 
         <Route
           path="/dashboard/*"
-          element={<AdminLayout />}
+          element={
+            user ? <AdminLayout /> : <Navigate to="/login" replace />
+          }
         />
 
         <Route
           path="*"
-          element={<Navigate to="/dashboard" replace />}
+          element={
+            <Navigate to={user ? "/dashboard" : "/login"} replace />
+          }
         />
       </Routes>
     </BrowserRouter>

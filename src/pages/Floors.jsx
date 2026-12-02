@@ -13,6 +13,7 @@ import "../styles/Floors.css";
 
 export default function Floors() {
   const [floors, setFloors] = useState([]);
+  const [towerName, setTowerName] = useState("Tower A");
   const [floorName, setFloorName] = useState("");
   const [floorNumber, setFloorNumber] = useState("");
   const [editingId, setEditingId] = useState(null);
@@ -37,6 +38,7 @@ export default function Floors() {
   }, []);
 
   const resetForm = () => {
+    setTowerName("Tower A");
     setFloorName("");
     setFloorNumber("");
     setEditingId(null);
@@ -49,8 +51,8 @@ const handleSubmit = async (e) => {
   setError("");
   setSuccess("");
 
-  if (!floorName.trim() || floorNumber === "") {
-    setError("Please enter floor name and floor number.");
+  if (!towerName.trim() || !floorName.trim() || floorNumber === "") {
+    setError("Please enter tower name, floor name, and floor number.");
     return;
   }
 
@@ -58,15 +60,11 @@ const handleSubmit = async (e) => {
     setLoading(true);
 
     console.log("Creating floor...");
-    console.log("Floor Name:", floorName);
-    console.log("Floor Number:", floorNumber);
-
     if (editingId) {
-      await updateFloor(editingId, floorName, floorNumber);
+      await updateFloor(editingId, floorName, floorNumber, towerName);
       setSuccess("Floor updated successfully.");
     } else {
-      const result = await createFloor(floorName, floorNumber);
-      console.log("Floor created:", result);
+      await createFloor(floorName, floorNumber, towerName);
       setSuccess("Floor created successfully.");
     }
 
@@ -74,8 +72,8 @@ const handleSubmit = async (e) => {
     await loadFloors();
 
   } catch (err) {
-    console.error("Floor creation error:", err);
-    setError(err.message || "Failed to create floor.");
+    console.error("Floor save error:", err);
+    setError(err.message || "Failed to save floor.");
   } finally {
     setLoading(false);
   }
@@ -84,6 +82,7 @@ const handleSubmit = async (e) => {
 
   const handleEdit = (floor) => {
     setEditingId(floor.id);
+    setTowerName(floor.towerName || "Tower A");
     setFloorName(floor.floorName);
     setFloorNumber(String(floor.floorNumber));
     setError("");
@@ -123,7 +122,7 @@ const handleSubmit = async (e) => {
       <div className="floors-header">
         <div>
           <h1>Floor Management</h1>
-          <p>Create and manage office floors.</p>
+          <p>Create and manage floors for each tower.</p>
         </div>
         <span className="floor-count">
           Total Floors: {floors.length}
@@ -135,6 +134,16 @@ const handleSubmit = async (e) => {
 
         <form onSubmit={handleSubmit}>
           <div className="floor-form-grid">
+            <div className="form-group">
+              <label>Tower Name</label>
+              <input
+                type="text"
+                placeholder="Example: Tower A"
+                value={towerName}
+                onChange={(e) => setTowerName(e.target.value)}
+              />
+            </div>
+
             <div className="form-group">
               <label>Floor Name</label>
               <input
@@ -195,6 +204,7 @@ const handleSubmit = async (e) => {
             <table>
               <thead>
                 <tr>
+                  <th>Tower</th>
                   <th>Floor Number</th>
                   <th>Floor Name</th>
                   <th>Status</th>
@@ -205,6 +215,7 @@ const handleSubmit = async (e) => {
               <tbody>
                 {floors.map((floor) => (
                   <tr key={floor.id}>
+                    <td>{floor.towerName || "Tower A"}</td>
                     <td>{floor.floorNumber}</td>
                     <td>{floor.floorName}</td>
                     <td>

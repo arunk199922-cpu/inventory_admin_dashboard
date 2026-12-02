@@ -746,8 +746,8 @@ export default function WarehouseInventory() {
                 {movements.map((movement) => (
                   <tr key={movement.id}>
                     <td>
-                      {movement.createdAt?.toDate
-                        ? movement.createdAt
+                      {(movement.transferDate || movement.createdAt)?.toDate
+                        ? (movement.transferDate || movement.createdAt)
                             .toDate()
                             .toLocaleString("en-IN")
                         : "Pending"}

@@ -46,8 +46,10 @@ export const getCounterStockMovements = async () => {
       ...item.data(),
     }))
     .sort((a, b) => {
-      const dateA = a.createdAt?.toMillis?.() || 0;
-      const dateB = b.createdAt?.toMillis?.() || 0;
+      const dateA =
+        a.transferDate?.toMillis?.() || a.createdAt?.toMillis?.() || 0;
+      const dateB =
+        b.transferDate?.toMillis?.() || b.createdAt?.toMillis?.() || 0;
 
       return dateB - dateA;
     });

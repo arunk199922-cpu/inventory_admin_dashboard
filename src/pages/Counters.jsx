@@ -216,7 +216,7 @@ export default function Counters() {
 
                 {floors.map((floor) => (
                   <option key={floor.id} value={floor.id}>
-                    {floor.floorName}
+                    {floor.towerName} - {floor.floorName} ({floor.floorNumber})
                   </option>
                 ))}
               </select>
@@ -300,7 +300,7 @@ export default function Counters() {
 
             {floors.map((floor) => (
               <option key={floor.id} value={floor.id}>
-                {floor.floorName}
+                {floor.towerName} - {floor.floorName} ({floor.floorNumber})
               </option>
             ))}
           </select>
@@ -319,6 +319,7 @@ export default function Counters() {
               <thead>
                 <tr>
                   <th>Counter Name</th>
+                  <th>Tower</th>
                   <th>Floor</th>
                   <th>Location</th>
                   <th>Status</th>
@@ -331,6 +332,13 @@ export default function Counters() {
                   <tr key={counter.id}>
 
                     <td>{counter.counterName}</td>
+
+                    <td>
+                      {counter.towerName ||
+                        floors.find((floor) => floor.id === counter.floorId)
+                          ?.towerName ||
+                        "Tower A"}
+                    </td>
 
                     <td>{counter.floorName}</td>
 

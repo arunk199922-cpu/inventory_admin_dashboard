@@ -14,14 +14,22 @@ import {
 
 import "../styles/CounterInventory.css";
 
-const initialForm = {
+const getDateInputValue = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const createInitialForm = () => ({
   productId: "",
   floorId: "",
   counterId: "",
   quantity: "",
   lowStockLimit: "10",
   reason: "Warehouse stock transfer",
-};
+  transferDate: getDateInputValue(new Date()),
+});
 
 export default function CounterInventory() {
   const [products, setProducts] = useState([]);
@@ -30,7 +38,7 @@ export default function CounterInventory() {
   const [inventory, setInventory] = useState([]);
   const [movements, setMovements] = useState([]);
 
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(createInitialForm);
   const [search, setSearch] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -131,13 +139,14 @@ export default function CounterInventory() {
         quantity: form.quantity,
         lowStockLimit: form.lowStockLimit,
         reason: form.reason,
+        transferDate: form.transferDate,
       });
 
       setSuccess(
         `${form.quantity} ${selectedProduct.unit} transferred successfully to ${selectedCounter.counterName}.`
       );
 
-      setForm(initialForm);
+      setForm(createInitialForm());
 
       await loadData();
     } catch (err) {
@@ -174,6 +183,7 @@ export default function CounterInventory() {
   const activeCounterCount = new Set(
     inventory.map((item) => item.counterId)
   ).size;
+  const today = getDateInputValue(new Date());
 
   return (
     <div className="counter-inventory-page">
@@ -236,6 +246,10 @@ export default function CounterInventory() {
       <div className="counter-inventory-form-card">
 
         <h2>Transfer Warehouse Stock</h2>
+        <p>
+          Select an earlier date to backdate the transfer record. Stock
+          quantities are updated immediately.
+        </p>
 
         <form onSubmit={handleTransfer}>
 
@@ -322,6 +336,20 @@ export default function CounterInventory() {
                 step="0.01"
                 placeholder="Enter quantity"
                 value={form.quantity}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="counter-inventory-form-group">
+              <label htmlFor="transferDate">Transfer Date *</label>
+
+              <input
+                id="transferDate"
+                type="date"
+                name="transferDate"
+                max={today}
+                value={form.transferDate}
                 onChange={handleChange}
                 required
               />
@@ -471,8 +499,10 @@ export default function CounterInventory() {
                 {movements.map((movement) => (
                   <tr key={movement.id}>
                     <td>
-                      {movement.createdAt?.toDate
-                        ? movement.createdAt.toDate().toLocaleString("en-IN")
+                      {(movement.transferDate || movement.createdAt)?.toDate
+                        ? (movement.transferDate || movement.createdAt)
+                            .toDate()
+                            .toLocaleString("en-IN")
                         : "Pending"}
                     </td>
 

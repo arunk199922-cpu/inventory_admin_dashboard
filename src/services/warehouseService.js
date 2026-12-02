@@ -7,6 +7,7 @@ import {
   where,
   runTransaction,
   serverTimestamp,
+  Timestamp,
 } from "firebase/firestore";
 
 import { db, auth } from "../firebase/firebase";
@@ -331,8 +332,10 @@ export const getWarehouseMovements = async () => {
       ...item.data(),
     }))
     .sort((a, b) => {
-      const dateA = a.createdAt?.toMillis?.() || 0;
-      const dateB = b.createdAt?.toMillis?.() || 0;
+      const dateA =
+        a.transferDate?.toMillis?.() || a.createdAt?.toMillis?.() || 0;
+      const dateB =
+        b.transferDate?.toMillis?.() || b.createdAt?.toMillis?.() || 0;
       return dateB - dateA;
     });
 };
@@ -347,6 +350,7 @@ export const transferWarehouseToCounter = async ({
   quantity,
   lowStockLimit = 10,
   reason,
+  transferDate,
 }) => {
   if (!auth.currentUser) {
     throw new Error("Please log in before transferring stock.");
@@ -372,6 +376,32 @@ export const transferWarehouseToCounter = async ({
   if (!String(reason || "").trim()) {
     throw new Error("Please enter a transfer reason.");
   }
+
+  const dateValue = String(transferDate || "");
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+    throw new Error("Please select a valid transfer date.");
+  }
+
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const effectiveDate = new Date(year, month - 1, day);
+
+  if (
+    effectiveDate.getFullYear() !== year ||
+    effectiveDate.getMonth() !== month - 1 ||
+    effectiveDate.getDate() !== day
+  ) {
+    throw new Error("Please select a valid transfer date.");
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (effectiveDate > today) {
+    throw new Error("Transfer date cannot be in the future.");
+  }
+
+  const transferTimestamp = Timestamp.fromDate(effectiveDate);
 
   const warehouseRef = doc(
     db,
@@ -466,6 +496,7 @@ export const transferWarehouseToCounter = async ({
       counterName: counter.counterName,
       reason: String(reason).trim(),
       performedBy: auth.currentUser.uid,
+      transferDate: transferTimestamp,
       createdAt: now,
     });
 
@@ -487,6 +518,7 @@ export const transferWarehouseToCounter = async ({
       counterName: counter.counterName,
       reason: String(reason).trim(),
       performedBy: auth.currentUser.uid,
+      transferDate: transferTimestamp,
       createdAt: now,
     });
   });

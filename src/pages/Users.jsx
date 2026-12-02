@@ -436,8 +436,7 @@ export default function Users() {
                   <th>Employee</th>
                   <th>Email</th>
                   <th>Phone</th>
-                  <th>Assigned Floors and Counters</th>
-                  <th>Actions</th>
+                  {/* <th>Actions</th> */}
                 </tr>
               </thead>
 
@@ -447,31 +446,6 @@ export default function Users() {
                     <td>{user.name || "-"}</td>
                     <td>{user.email || "-"}</td>
                     <td>{user.phone || "-"}</td>
-
-                    <td>{formatAssignments(user)}</td>
-
-                    <td className="user-actions">
-                      <button
-                        type="button"
-                        onClick={() => handleAssignClick(user)}
-                      >
-                        {hasAssignments(user)
-                          ? "Edit Assignments"
-                          : "Assign"}
-                      </button>
-
-                      {hasAssignments(user) && (
-                        <button
-                          type="button"
-                          className="remove-btn"
-                          onClick={() =>
-                            handleRemoveAssignment(user)
-                          }
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 ))}
               </tbody>

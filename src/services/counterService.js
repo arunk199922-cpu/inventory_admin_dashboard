@@ -58,6 +58,7 @@ export const createCounter = async (
       counterName: name,
       floorId,
       floorName: floorSnapshot.data().floorName,
+      towerName: floorSnapshot.data().towerName || "Tower A",
       location: location.trim(),
       isActive: true,
       createdAt: serverTimestamp(),
@@ -139,6 +140,7 @@ export const updateCounter = async (
     counterName: name,
     floorId,
     floorName: floorSnapshot.data().floorName,
+    towerName: floorSnapshot.data().towerName || "Tower A",
     location: location.trim(),
     updatedAt: serverTimestamp(),
   });
