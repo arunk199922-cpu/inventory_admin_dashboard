@@ -185,6 +185,99 @@ export default function CounterInventory() {
   ).size;
   const today = getDateInputValue(new Date());
 
+
+  function SearchableSelect({
+    options,
+    value,
+    onChange,
+    placeholder,
+    getOptionLabel,
+    disabled = false,
+  }) {
+    const [searchText, setSearchText] = useState("");
+    const [isOpen, setIsOpen] = useState(false);
+
+    const selectedOption = options.find(
+      (option) => option.id === value
+    );
+
+    const filteredOptions = options.filter((option) =>
+      getOptionLabel(option)
+        .toLowerCase()
+        .includes(searchText.trim().toLowerCase())
+    );
+
+    useEffect(() => {
+      if (!isOpen) {
+        setSearchText("");
+      }
+    }, [isOpen]);
+
+    const handleSelect = (option) => {
+      onChange(option.id);
+      setSearchText("");
+      setIsOpen(false);
+    };
+
+    return (
+      <div className="searchable-select">
+        <input
+          type="text"
+          value={
+            isOpen
+              ? searchText
+              : selectedOption
+                ? getOptionLabel(selectedOption)
+                : ""
+          }
+          placeholder={placeholder}
+          disabled={disabled}
+          required={!value}
+          autoComplete="off"
+          onFocus={() => {
+            setSearchText("");
+            setIsOpen(true);
+          }}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setIsOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setIsOpen(false);
+            }
+          }}
+        />
+
+        {isOpen && !disabled && (
+          <div className="searchable-select-options">
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  className={
+                    option.id === value
+                      ? "searchable-select-option selected"
+                      : "searchable-select-option"
+                  }
+                  onClick={() => handleSelect(option)}
+                >
+                  {getOptionLabel(option)}
+                </button>
+              ))
+            ) : (
+              <div className="searchable-select-empty">
+                No results found
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+
   return (
     <div className="counter-inventory-page">
 
@@ -258,49 +351,42 @@ export default function CounterInventory() {
             <div className="counter-inventory-form-group">
               <label>Select Product *</label>
 
-              <select
-                name="productId"
-                value={form.productId}
-                onChange={handleChange}
-                required
-              >
-                <option value="">Select product</option>
 
-                {products
-                  .filter((product) => product.isActive)
-                  .map((product) => (
-                    <option
-                      key={product.id}
-                      value={product.id}
-                    >
-                      {product.csnNumber} - {product.productName}
-                    </option>
-                  ))}
-              </select>
+              <SearchableSelect
+                options={products.filter((product) => product.isActive)}
+                value={form.productId}
+                placeholder="Search product by CSN or name..."
+                getOptionLabel={(product) =>
+                  `${product.csnNumber} - ${product.productName}`
+                }
+                onChange={(productId) => {
+                  setForm((previous) => ({
+                    ...previous,
+                    productId,
+                  }));
+                }}
+              />
+
             </div>
 
             <div className="counter-inventory-form-group">
               <label>Select Floor *</label>
 
-              <select
-                name="floorId"
-                value={form.floorId}
-                onChange={handleChange}
-                required
-              >
-                <option value="">Select floor</option>
 
-                {floors
-                  .filter((floor) => floor.isActive)
-                  .map((floor) => (
-                    <option
-                      key={floor.id}
-                      value={floor.id}
-                    >
-                      {floor.floorName}
-                    </option>
-                  ))}
-              </select>
+              <SearchableSelect
+                options={floors.filter((floor) => floor.isActive)}
+                value={form.floorId}
+                placeholder="Search floor..."
+                getOptionLabel={(floor) => floor.floorName}
+                onChange={(floorId) => {
+                  setForm((previous) => ({
+                    ...previous,
+                    floorId,
+                    counterId: "",
+                  }));
+                }}
+              />
+
             </div>
 
             <div className="counter-inventory-form-group">
@@ -501,8 +587,8 @@ export default function CounterInventory() {
                     <td>
                       {(movement.transferDate || movement.createdAt)?.toDate
                         ? (movement.transferDate || movement.createdAt)
-                            .toDate()
-                            .toLocaleString("en-IN")
+                          .toDate()
+                          .toLocaleString("en-IN")
                         : "Pending"}
                     </td>
 

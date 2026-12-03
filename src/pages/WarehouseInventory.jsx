@@ -346,8 +346,7 @@ export default function WarehouseInventory() {
         throw new Error(
           `Please correct these Excel errors before importing:\n\n${validationErrors
             .slice(0, 15)
-            .join("\n")}${
-            validationErrors.length > 15
+            .join("\n")}${validationErrors.length > 15
               ? `\nAnd ${validationErrors.length - 15} more errors.`
               : ""
           }`
@@ -479,6 +478,103 @@ export default function WarehouseInventory() {
     0
   );
 
+
+  function SearchableProductSelect({
+    products,
+    value,
+    onChange,
+  }) {
+    const [searchText, setSearchText] = useState("");
+    const [isOpen, setIsOpen] = useState(false);
+
+    const selectedProduct = products.find(
+      (product) => product.id === value
+    );
+
+    const filteredProducts = products.filter((product) => {
+      const search = searchText.trim().toLowerCase();
+
+      return [
+        product.csnNumber,
+        product.productName,
+        product.price,
+      ].some((field) =>
+        String(field ?? "").toLowerCase().includes(search)
+      );
+    });
+
+    const handleSelect = (product) => {
+      onChange(product.id);
+      setSearchText("");
+      setIsOpen(false);
+    };
+
+    return (
+      <div className="warehouse-searchable-select">
+        <input
+          type="text"
+          value={
+            isOpen
+              ? searchText
+              : selectedProduct
+                ? `${selectedProduct.csnNumber} - ${selectedProduct.productName} - ₹${Number(
+                  selectedProduct.price || 0
+                ).toFixed(2)}`
+                : ""
+          }
+          placeholder="Search CSN number or product name..."
+          autoComplete="off"
+          required={!value}
+          onFocus={() => {
+            setSearchText("");
+            setIsOpen(true);
+          }}
+          onChange={(event) => {
+            setSearchText(event.target.value);
+            setIsOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setIsOpen(false);
+            }
+          }}
+        />
+
+        {isOpen && (
+          <div className="warehouse-searchable-options">
+            {filteredProducts.length > 0 ? (
+              filteredProducts.map((product) => (
+                <button
+                  type="button"
+                  key={product.id}
+                  className={
+                    product.id === value
+                      ? "warehouse-searchable-option selected"
+                      : "warehouse-searchable-option"
+                  }
+                  onClick={() => handleSelect(product)}
+                >
+                  <span>
+                    {product.csnNumber} - {product.productName}
+                  </span>
+
+                  <span className="warehouse-searchable-price">
+                    ₹{Number(product.price || 0).toFixed(2)}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="warehouse-searchable-empty">
+                No products found
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+
   // ==========================================
   // UI
   // ==========================================
@@ -560,23 +656,18 @@ export default function WarehouseInventory() {
             <div className="warehouse-form-group">
               <label>Select Product *</label>
 
-              <select
-                name="productId"
-                value={form.productId}
-                onChange={handleChange}
-                required
-              >
-                <option value="">Select product</option>
 
-                {products
-                  .filter((product) => product.isActive)
-                  .map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.csnNumber} - {product.productName} - ₹
-                      {Number(product.price || 0).toFixed(2)}
-                    </option>
-                  ))}
-              </select>
+              <SearchableProductSelect
+                products={products.filter((product) => product.isActive)}
+                value={form.productId}
+                onChange={(productId) => {
+                  setForm((previous) => ({
+                    ...previous,
+                    productId,
+                  }));
+                }}
+              />
+
             </div>
 
             <div className="warehouse-form-group">
@@ -748,8 +839,8 @@ export default function WarehouseInventory() {
                     <td>
                       {(movement.transferDate || movement.createdAt)?.toDate
                         ? (movement.transferDate || movement.createdAt)
-                            .toDate()
-                            .toLocaleString("en-IN")
+                          .toDate()
+                          .toLocaleString("en-IN")
                         : "Pending"}
                     </td>
 
