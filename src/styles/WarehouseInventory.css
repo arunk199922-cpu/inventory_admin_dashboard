@@ -70,6 +70,74 @@
   font-size: 28px;
 }
 
+.warehouse-report-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  background: white;
+  padding: 22px;
+  border: 1px solid #edf0f4;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+  margin-bottom: 25px;
+}
+
+.warehouse-report-card h2 {
+  margin: 0;
+  color: #202938;
+  font-size: 19px;
+}
+
+.warehouse-report-card p {
+  margin: 8px 0 0;
+  color: #7b8494;
+  font-size: 14px;
+}
+
+.warehouse-report-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.warehouse-report-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #394354;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.warehouse-report-controls input {
+  min-width: 150px;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #dce1e9;
+  border-radius: 7px;
+  background: white;
+  color: #202938;
+  font: inherit;
+}
+
+.warehouse-report-controls button {
+  min-height: 40px;
+  padding: 10px 15px;
+  border: none;
+  border-radius: 6px;
+  background: #3156d3;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.warehouse-report-controls button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .warehouse-form-card h2,
 .warehouse-table-card h2 {
   margin: 0 0 22px;
@@ -245,6 +313,22 @@
 @media (max-width: 700px) {
   .warehouse-page {
     padding: 15px;
+  }
+
+  .warehouse-report-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .warehouse-report-controls {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 700px) {
+  .warehouse-report-controls {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .warehouse-header,

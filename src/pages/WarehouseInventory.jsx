@@ -26,6 +26,13 @@ const initialForm = {
   reason: "",
 };
 
+const getDateInputValue = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
 // ==========================================
 // EXCEL HELPERS
 // ==========================================
@@ -81,6 +88,9 @@ export default function WarehouseInventory() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [search, setSearch] = useState("");
+  const [exportingReport, setExportingReport] = useState(false);
+  const [reportFromDate, setReportFromDate] = useState("");
+  const [reportToDate, setReportToDate] = useState("");
 
   const fileInputRef = useRef(null);
   const [importing, setImporting] = useState(false);
@@ -477,6 +487,41 @@ export default function WarehouseInventory() {
       total + Number(item.availableQuantity || 0),
     0
   );
+  const today = getDateInputValue(new Date());
+
+  const handleDownloadWarehousePdf = async () => {
+    setError("");
+    setSuccess("");
+
+    if (!reportFromDate || !reportToDate) {
+      setError("Select a start and end date for the warehouse report.");
+      return;
+    }
+
+    if (reportFromDate > reportToDate) {
+      setError("The report start date must be before the end date.");
+      return;
+    }
+
+    try {
+      setExportingReport(true);
+      const { downloadWarehouseInventoryPdf } = await import(
+        "../services/inventoryPdfService"
+      );
+      downloadWarehouseInventoryPdf({
+        inventory: warehouseProducts,
+        movements,
+        fromDate: reportFromDate,
+        toDate: reportToDate,
+      });
+      setSuccess("Warehouse inventory PDF downloaded successfully.");
+    } catch (err) {
+      console.error("Warehouse PDF export error:", err);
+      setError(err.message || "Unable to download the warehouse PDF.");
+    } finally {
+      setExportingReport(false);
+    }
+  };
 
 
   function SearchableProductSelect({
@@ -644,6 +689,47 @@ export default function WarehouseInventory() {
         <div className="warehouse-summary-card">
           <h3>Low Stock Products</h3>
           <h2>{lowStockProducts}</h2>
+        </div>
+      </div>
+
+      <div className="warehouse-report-card">
+        <div>
+          <h2>Warehouse Inventory PDF</h2>
+          <p>
+            Includes current stock balances and warehouse movements in
+            the selected date range.
+          </p>
+        </div>
+
+        <div className="warehouse-report-controls">
+          <label>
+            From date
+            <input
+              type="date"
+              value={reportFromDate}
+              max={reportToDate || today}
+              onChange={(event) => setReportFromDate(event.target.value)}
+            />
+          </label>
+
+          <label>
+            To date
+            <input
+              type="date"
+              value={reportToDate}
+              min={reportFromDate || undefined}
+              max={today}
+              onChange={(event) => setReportToDate(event.target.value)}
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleDownloadWarehousePdf}
+            disabled={loading || importing || exportingReport}
+          >
+            {exportingReport ? "Preparing PDF..." : "Download Warehouse PDF"}
+          </button>
         </div>
       </div>
 

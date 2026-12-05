@@ -73,6 +73,76 @@
   font-size: 28px;
 }
 
+.counter-inventory-report-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  background: white;
+  padding: 22px;
+  border: 1px solid #edf0f4;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+  margin-bottom: 25px;
+}
+
+.counter-inventory-report-card h2 {
+  margin: 0;
+  color: #202938;
+  font-size: 19px;
+}
+
+.counter-inventory-report-card p {
+  margin: 8px 0 0;
+  color: #7b8494;
+  font-size: 14px;
+}
+
+.counter-inventory-report-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(130px, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.counter-inventory-report-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #394354;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.counter-inventory-report-filters input,
+.counter-inventory-report-filters select {
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid #dce1e9;
+  border-radius: 7px;
+  background: white;
+  color: #202938;
+  font: inherit;
+}
+
+.counter-inventory-report-filters button {
+  min-height: 40px;
+  padding: 10px 15px;
+  border: none;
+  border-radius: 6px;
+  background: #3156d3;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.counter-inventory-report-filters button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .counter-inventory-form-card h2,
 .counter-inventory-table-card h2 {
   margin: 0 0 22px;
@@ -221,9 +291,14 @@
   border: 1px solid #bbf7d0;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .counter-inventory-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .counter-inventory-report-card {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 
@@ -240,6 +315,10 @@
 
   .counter-inventory-summary,
   .counter-inventory-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .counter-inventory-report-filters {
     grid-template-columns: 1fr;
   }
 

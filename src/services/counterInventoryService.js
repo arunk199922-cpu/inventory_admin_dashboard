@@ -4,6 +4,9 @@ import {
   getDocs,
   query,
   where,
+  doc,
+  updateDoc,
+  serverTimestamp,
 } from "firebase/firestore";
 
 import { db } from "../firebase/firebase";
@@ -54,3 +57,34 @@ export const getCounterStockMovements = async () => {
       return dateB - dateA;
     });
 };
+
+
+// ==========================================
+// 3. UPDATE COUNTER INVENTORY
+// ==========================================
+export const updateCounterInventory = async (
+  inventoryId,
+  updates
+) => {
+  if (!inventoryId) {
+    throw new Error("Counter inventory ID is required.");
+  }
+
+  const inventoryRef = doc(
+    db,
+    "inventory",
+    inventoryId
+  );
+
+  await updateDoc(inventoryRef, {
+    price: Number(updates.price),
+    availableQuantity: Number(
+      updates.availableQuantity
+    ),
+    lowStockLimit: Number(
+      updates.lowStockLimit
+    ),
+    updatedAt: serverTimestamp(),
+  });
+};
+
