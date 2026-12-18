@@ -1,5 +1,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 
 import { getProducts } from "../services/productService";
 import { getFloors } from "../services/floorService";
@@ -30,6 +31,12 @@ const getSessionDateValue = (value) => {
   return Number.isNaN(date.getTime()) ? "" : getDateInputValue(date);
 };
 
+const formatSessionDateTime = (value) => {
+  if (!value) return "";
+  const date = value?.toDate ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-IN");
+};
+
 const createInitialForm = () => ({
   productId: "",
   floorId: "",
@@ -57,9 +64,14 @@ export default function CounterInventory() {
 
   const [loading, setLoading] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [editingItem, setEditingItem] = useState(null);
+
+  const [stockTowerId, setStockTowerId] = useState("");
+  const [stockFloorId, setStockFloorId] = useState("");
+  const [stockCounterId, setStockCounterId] = useState("");
 
   const [editForm, setEditForm] = useState({
     price: "",
@@ -182,20 +194,7 @@ export default function CounterInventory() {
     }
   };
 
-  const filteredInventory = inventory.filter((item) => {
-    const value = search.trim().toLowerCase();
-
-    if (!value) return true;
-
-    return [
-      item.csnNumber,
-      item.productName,
-      item.floorName,
-      item.counterName,
-    ].some((field) =>
-      String(field || "").toLowerCase().includes(value)
-    );
-  });
+ 
 
   const totalCounterStock = inventory.length;
 
@@ -219,21 +218,8 @@ export default function CounterInventory() {
     (counter) => !reportFloorId || counter.floorId === reportFloorId
   );
 
-  const handleDownloadCounterPdf = async () => {
-    setError("");
-    setSuccess("");
-
-    if (!reportFromDate || !reportToDate) {
-      setError("Select a start and end date for the counter report.");
-      return;
-    }
-
-    if (reportFromDate > reportToDate) {
-      setError("The report start date must be before the end date.");
-      return;
-    }
-
-    const reportSessions = sessions.filter((session) => {
+  const getFilteredReportSessions = () =>
+    sessions.filter((session) => {
       if (session.status !== "closed") return false;
 
       const sessionDate = getSessionDateValue(session.startedAt);
@@ -252,6 +238,22 @@ export default function CounterInventory() {
 
       return matchesDate && matchesFloor && matchesCounter;
     });
+
+  const handleDownloadCounterPdf = async () => {
+    setError("");
+    setSuccess("");
+
+    if (!reportFromDate || !reportToDate) {
+      setError("Select a start and end date for the counter report.");
+      return;
+    }
+
+    if (reportFromDate > reportToDate) {
+      setError("The report start date must be before the end date.");
+      return;
+    }
+
+    const reportSessions = getFilteredReportSessions();
 
     if (!reportSessions.length) {
       setError("No closed counter sessions match the selected report filters.");
@@ -280,45 +282,296 @@ export default function CounterInventory() {
     }
   };
 
+  const handleDownloadCounterExcel = () => {
+    setError("");
+    setSuccess("");
+
+    if (!reportFromDate || !reportToDate) {
+      setError("Select a start and end date for the counter report.");
+      return;
+    }
+
+    if (reportFromDate > reportToDate) {
+      setError("The report start date must be before the end date.");
+      return;
+    }
+
+    const reportSessions = getFilteredReportSessions();
+    if (!reportSessions.length) {
+      setError("No closed counter sessions match the selected report filters.");
+      return;
+    }
+
+    try {
+      setExportingExcel(true);
+      const rows = [];
+
+      reportSessions.forEach((session) => {
+        const sessionFloor =
+          floors.find((floor) => floor.id === session.floorId) ||
+          floors.find((floor) => floor.floorName === session.floorName);
+        const stockRowsByAlias = new Map();
+        const stockRows = [];
+        const registerStockItem = (item) => {
+          const aliases = [
+            item.productId ? `product:${item.productId}` : "",
+            item.inventoryId ? `inventory:${item.inventoryId}` : "",
+          ].filter(Boolean);
+          const details = [
+            String(item.csnNumber || "").trim().toLowerCase(),
+            String(item.productName || "").trim().toLowerCase(),
+          ].join("|");
+          if (details !== "|") aliases.push(`details:${details}`);
+
+          let row = aliases
+            .map((alias) => stockRowsByAlias.get(alias))
+            .find(Boolean);
+          if (!row) {
+            row = {
+              productId: item.productId || "",
+              inventoryId: item.inventoryId || "",
+              productName: item.productName || "Unnamed product",
+              openingStock: "",
+              closedStock: "",
+              openingItem: null,
+              closingItem: null,
+            };
+            stockRows.push(row);
+          }
+
+          aliases.forEach((alias) => stockRowsByAlias.set(alias, row));
+          row.productId = row.productId || item.productId || "";
+          row.inventoryId = row.inventoryId || item.inventoryId || "";
+          row.productName = item.productName || row.productName;
+          return row;
+        };
+
+        (Array.isArray(session.openingStock) ? session.openingStock : [])
+          .forEach((item) => {
+            const row = registerStockItem(item);
+            row.openingStock = Number(
+              item.quantity ?? item.availableQuantity ?? 0
+            );
+            row.openingItem = item;
+          });
+
+        (Array.isArray(session.closingStock) ? session.closingStock : [])
+          .forEach((item) => {
+            const row = registerStockItem(item);
+            row.closedStock = Number(
+              item.physicalQuantity ??
+              item.systemQuantity ??
+              item.quantity ??
+              0
+            );
+            row.closingItem = item;
+          });
+
+        stockRows.forEach((item) => {
+          const product = products.find(
+            (entry) => entry.id === item.productId
+          );
+          const counterItem = inventory.find(
+            (entry) =>
+              entry.counterId === session.counterId &&
+              entry.productId === item.productId
+          );
+          const priceValue = [
+            item.closingItem?.price,
+            item.openingItem?.price,
+            counterItem?.price,
+            product?.price,
+          ].find((value) => value !== undefined && value !== null && value !== "");
+          const parsedPrice =
+            priceValue === undefined ? NaN : Number(priceValue);
+          const price = Number.isFinite(parsedPrice) ? parsedPrice : "";
+          const totalAmount =
+            price === "" || item.closedStock === ""
+              ? ""
+              : item.closedStock * price;
+
+          rows.push({
+            Tower: session.towerName || sessionFloor?.towerName || "Tower A",
+            Floor: session.floorName || sessionFloor?.floorName || "-",
+            Counter: session.counterName || "Counter",
+            "Logged In By": session.activeUserName || "Unknown",
+            "Login Time": formatSessionDateTime(session.startedAt),
+            "Logout Time": formatSessionDateTime(session.closedAt),
+            "Product Name": item.productName,
+            "Opening Stock": item.openingStock,
+            "Closed Stock": item.closedStock,
+            Price: price,
+            "Total Amount": totalAmount,
+          });
+        });
+      });
+
+      if (!rows.length) {
+        setError("The selected sessions do not contain stock records to export.");
+        return;
+      }
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet["!cols"] = [
+        { wch: 16 },
+        { wch: 18 },
+        { wch: 20 },
+        { wch: 24 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 32 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 14 },
+        { wch: 18 },
+      ];
+      if (worksheet["!ref"]) {
+        worksheet["!autofilter"] = { ref: worksheet["!ref"] };
+      }
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Counter Sessions");
+      const counterName = (selectedReportCounter?.counterName || "All_Counters")
+        .replace(/[^a-z0-9_-]/gi, "_");
+      XLSX.writeFile(
+        workbook,
+        `Counter_${counterName}_${reportFromDate}_to_${reportToDate}.xlsx`
+      );
+      setSuccess(`${reportSessions.length} counter session(s) exported to Excel.`);
+    } catch (err) {
+      console.error("Counter Excel export error:", err);
+      setError(err.message || "Unable to download the counter Excel file.");
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
 
   const handleEditCounterItem = (item) => {
     console.log("Editing counter item:", item);
     setEditingItem(item);
-  
+
     const product = products.find(
       (p) => p.id === item.productId
     );
-  
+
     setEditForm({
       price: String(item.price ?? product?.price ?? 0),
       availableQuantity: String(item.availableQuantity ?? 0),
       lowStockLimit: String(item.lowStockLimit ?? 10),
     });
-  
+
     setError("");
     setSuccess("");
   };
-  
+
+   const stockTowerOptions = useMemo(() => {
+      const towerMap = new Map();
+
+      floors.forEach((floor) => {
+        const towerName = String(floor.towerName || "").trim();
+
+        if (towerName) {
+          const towerKey = towerName.toLowerCase();
+
+          if (!towerMap.has(towerKey)) {
+            towerMap.set(towerKey, towerName);
+          }
+        }
+      });
+
+      return Array.from(towerMap.entries()).map(([key, name]) => ({
+        id: key,
+        name,
+      }));
+    }, [floors]);
+
+    const stockFilteredFloors = useMemo(() => {
+      return floors.filter((floor) => {
+        if (!stockTowerId) return true;
+
+        return String(floor.towerName || "")
+          .trim()
+          .toLowerCase() === stockTowerId;
+      });
+    }, [floors, stockTowerId]);
+
+    const stockFilteredCounters = useMemo(() => {
+      return counters.filter((counter) => {
+        if (!stockFloorId) return true;
+
+        return counter.floorId === stockFloorId;
+      });
+    }, [counters, stockFloorId]);
+
+    const filteredInventory = useMemo(() => {
+      const value = search.trim().toLowerCase();
+
+      return inventory.filter((item) => {
+        const itemFloor = floors.find(
+          (floor) => floor.id === item.floorId
+        );
+
+        const itemTowerName =
+          item.towerName || itemFloor?.towerName || "";
+
+        const matchesTower =
+          !stockTowerId ||
+          String(itemTowerName).trim().toLowerCase() === stockTowerId;
+
+        const matchesFloor =
+          !stockFloorId || item.floorId === stockFloorId;
+
+        const matchesCounter =
+          !stockCounterId || item.counterId === stockCounterId;
+
+        const matchesSearch =
+          !value ||
+          [
+            item.csnNumber,
+            item.productName,
+            item.floorName,
+            item.counterName,
+          ].some((field) =>
+            String(field || "").toLowerCase().includes(value)
+          );
+
+        return (
+          matchesTower &&
+          matchesFloor &&
+          matchesCounter &&
+          matchesSearch
+        );
+      });
+    }, [
+      inventory,
+      floors,
+      search,
+      stockTowerId,
+      stockFloorId,
+      stockCounterId,
+    ]);
+
   const handleEditFormChange = (e) => {
     const { name, value } = e.target;
-  
+
     setEditForm((previous) => ({
       ...previous,
       [name]: value,
     }));
   };
-  
+
   const handleSaveCounterItem = async (e) => {
     e.preventDefault();
-  
+
     if (!editingItem) return;
-  
+
     const price = Number(editForm.price);
     const availableQuantity = Number(
       editForm.availableQuantity
     );
     const lowStockLimit = Number(editForm.lowStockLimit);
-  
+
     if (
       !Number.isFinite(price) ||
       price < 0 ||
@@ -330,7 +583,7 @@ export default function CounterInventory() {
       setError("Please enter valid price and quantity values.");
       return;
     }
-  
+
     const reservedQuantity = Number(
       editingItem.reservedQuantity || 0
     );
@@ -346,23 +599,23 @@ export default function CounterInventory() {
       setLoading(true);
       setError("");
       setSuccess("");
-  
+
       await updateCounterInventory(editingItem.id, {
         price,
         availableQuantity,
         lowStockLimit,
       });
-  
+
       setSuccess(
         `Counter stock updated successfully for ${editingItem.productName}.`
       );
-  
+
       setEditingItem(null);
-  
+
       await loadData();
     } catch (err) {
       console.error("Counter inventory update error:", err);
-  
+
       setError(
         err.message || "Failed to update counter inventory."
       );
@@ -403,8 +656,6 @@ export default function CounterInventory() {
       setSearchText("");
       setIsOpen(false);
     };
-
-
 
     return (
       <div className="searchable-select">
@@ -463,7 +714,6 @@ export default function CounterInventory() {
       </div>
     );
   }
-
 
 
   return (
@@ -525,10 +775,9 @@ export default function CounterInventory() {
 
       <div className="counter-inventory-report-card">
         <div>
-          <h2>Counter Session PDF</h2>
+          <h2>Counter Session Reports</h2>
           <p>
-            Export closed sessions by start date with opening stock,
-            numbered transfer add-ons and closing stock.
+            Export closed session stock details, staff and login/logout times.
           </p>
         </div>
 
@@ -587,13 +836,22 @@ export default function CounterInventory() {
             </select>
           </label>
 
-          <button
-            type="button"
-            onClick={handleDownloadCounterPdf}
-            disabled={loading || exportingReport}
-          >
-            {exportingReport ? "Preparing PDF..." : "Download Counter PDF"}
-          </button>
+          <div className="counter-inventory-report-actions">
+            <button
+              type="button"
+              onClick={handleDownloadCounterPdf}
+              disabled={loading || exportingReport || exportingExcel}
+            >
+              {exportingReport ? "Preparing PDF..." : "Download Counter PDF"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCounterExcel}
+              disabled={loading || exportingReport || exportingExcel}
+            >
+              {exportingExcel ? "Preparing Excel..." : "Download Counter Excel"}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -746,16 +1004,84 @@ export default function CounterInventory() {
       {/* Current Counter Inventory */}
       <div className="counter-inventory-table-card">
 
+
         <div className="counter-inventory-list-header">
           <h2>Current Counter Stock</h2>
 
-          <input
-            type="text"
-            placeholder="Search product, floor or counter..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div className="counter-stock-filters">
+            {/* Tower Filter */}
+            <select
+              value={stockTowerId}
+              onChange={(e) => {
+                setStockTowerId(e.target.value);
+                setStockFloorId("");
+                setStockCounterId("");
+              }}
+            >
+              <option value="">All Towers</option>
+
+              {stockTowerOptions.map((tower) => (
+                <option key={tower.id} value={tower.id}>
+                  {tower.name}
+                </option>
+              ))}
+            </select>
+
+            {/* Floor Filter */}
+            <select
+              value={stockFloorId}
+              onChange={(e) => {
+                setStockFloorId(e.target.value);
+                setStockCounterId("");
+              }}
+            >
+              <option value="">All Floors</option>
+
+              {stockFilteredFloors.map((floor) => (
+                <option key={floor.id} value={floor.id}>
+                  {floor.floorName}
+                </option>
+              ))}
+            </select>
+
+            {/* Counter Filter */}
+            <select
+              value={stockCounterId}
+              onChange={(e) => setStockCounterId(e.target.value)}
+              disabled={!stockFloorId}
+            >
+              <option value="">All Counters</option>
+
+              {stockFilteredCounters.map((counter) => (
+                <option key={counter.id} value={counter.id}>
+                  {counter.counterName}
+                </option>
+              ))}
+            </select>
+
+            {/* Search */}
+            <input
+              type="text"
+              placeholder="Search product, CSN..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+
+            {/* Reset */}
+            <button
+              type="button"
+              onClick={() => {
+                setStockTowerId("");
+                setStockFloorId("");
+                setStockCounterId("");
+                setSearch("");
+              }}
+            >
+              Reset Filters
+            </button>
+          </div>
         </div>
+
 
         {filteredInventory.length === 0 ? (
           <p>No counter inventory found.</p>

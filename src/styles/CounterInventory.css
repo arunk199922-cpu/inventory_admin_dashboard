@@ -105,6 +105,12 @@
   gap: 12px;
 }
 
+.counter-inventory-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .counter-inventory-report-filters label {
   display: flex;
   flex-direction: column;
@@ -407,5 +413,62 @@
     font-size: 13px;
     text-align: center;
   }
+
+
+  .counter-stock-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    width: 100%;
+    margin-top: 15px;
+  }
+
+  .counter-stock-filters select,
+  .counter-stock-filters input {
+    flex: 1;
+    min-width: 160px;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #172033;
+    font-size: 14px;
+  }
+
+  .counter-stock-filters select:disabled {
+    background: #f1f5f9;
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .counter-stock-filters button {
+    padding: 11px 16px;
+    border: 1px solid #3157d5;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #3157d5;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .counter-stock-filters button:hover {
+    background: #eff6ff;
+  }
+
+  @media (max-width: 768px) {
+    .counter-stock-filters {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .counter-stock-filters select,
+    .counter-stock-filters input {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+
 
 }
